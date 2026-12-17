@@ -119,6 +119,15 @@
   };
   const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
   if (isTouch) document.body.classList.add('touch');
+  // Dokunmatik tuş takımı (1. yerleşim): dokunmatik cihazda açık. Masaüstünde denemek için ?pad=1
+  // >>> AYAR: ▲/▼ üst üste istenirse PAD_STACK = true (veya adres sonuna ?stack=1) <<<
+  const QS = location.search;
+  const padMode = isTouch || /[?&]pad=1\b/.test(QS);
+  const PAD_STACK = /[?&]stack=1\b/.test(QS);
+  const ctrlLayer = $('controls'), btnUp = $('btnUp'), btnDown = $('btnDown');
+  if (padMode) document.body.classList.add('pad');
+  if (PAD_STACK) document.body.classList.add('pad-stack');
+  let ctrlStrip = false;      // dikey ekran: kontroller oyunun altındaki ayrı şeritte
 
   // ---------- Yardımcılar ----------
   const rnd = (a, b) => a + Math.random() * (b - a);
@@ -189,19 +198,39 @@
   let lastDir = 0;
 
   // ---------- Boyutlandırma ----------
+  const cssPx = (el, name) => parseFloat(getComputedStyle(el).getPropertyValue(name)) || 0;
   function resize() {
     // çentik / sistem çubukları: body'nin env(safe-area-inset-*) dolgusu kadar alanı kullanma
-    const cs = getComputedStyle(document.body);
+    // (body = position:fixed, 100dvh -> WebView'de adres/sistem çubuğu değişse de doğru yükseklik)
+    const body = document.body;
+    const cs = getComputedStyle(body);
     const px = v => parseFloat(v) || 0;
-    const vw = Math.max(200, window.innerWidth - px(cs.paddingLeft) - px(cs.paddingRight));
-    const vh = Math.max(200, window.innerHeight - px(cs.paddingTop) - px(cs.paddingBottom));
-    W = Math.round(clamp(H * vw / vh, 360, 560));
-    scale = Math.min(vw / W, vh / H);
+    const bw = body.clientWidth || window.innerWidth, bh = body.clientHeight || window.innerHeight;
+    const vw = Math.max(200, bw - px(cs.paddingLeft) - px(cs.paddingRight));
+    const vh = Math.max(200, bh - px(cs.paddingTop) - px(cs.paddingBottom));
+    // Dikey ekranda dokunmatik tuşlar oyuncunun üstüne binmesin: alta ayrı şerit ayır.
+    // Yatay ekranda yan boşluklar yeterli -> şerit yok, tuşlar köşelerde.
+    ctrlStrip = padMode && vh >= vw;
+    let ctrlH = 0;
+    if (ctrlStrip) {
+      const root = document.documentElement;
+      const btn = cssPx(root, '--pad-btn'), gap = cssPx(root, '--pad-gap');
+      const nit = cssPx(root, '--nitro-size'), bot = cssPx(root, '--pad-bottom');
+      const need = Math.max(PAD_STACK ? btn * 2 + gap : btn, nit) + bot * 2;
+      ctrlH = Math.round(Math.min(vh * 0.4, Math.max(cssPx(root, '--ctrl-h'), need)));
+    }
+    const gh = vh - ctrlH;
+    W = Math.round(clamp(H * vw / gh, 360, 560));
+    scale = Math.min(vw / W, gh / H);
     const cw = W * scale, ch = H * scale;
     stage.style.width = cw + 'px';
     stage.style.height = ch + 'px';
+    stage.style.marginBottom = ctrlH + 'px';
     stage.style.setProperty('--s', scale.toFixed(4));
-    stage.classList.toggle('framed', vw - cw > 24 || vh - ch > 24);
+    document.documentElement.style.setProperty('--s', scale.toFixed(4));
+    stage.classList.toggle('framed', !ctrlStrip && (vw - cw > 24 || vh - ch > 24));
+    body.classList.toggle('strip', ctrlStrip);
+    layoutControls(ctrlH, px(cs.paddingLeft), px(cs.paddingTop), vw, vh);
     dpr = Math.min(2, window.devicePixelRatio || 1);
     canvas.width = Math.round(cw * dpr);
     canvas.height = Math.round(ch * dpr);
@@ -229,8 +258,17 @@
       for (let i = 0; i < 55; i++) dust.push({ x: rnd(0, 560), y: rnd(CT, CB), z: Math.random(), tw: rnd(0, 6) });
     }
   }
+  // Kontrol katmanını (position: fixed) yerleştir
+  function layoutControls(ctrlH, padL, padT, vw, vh) {
+    const r = stage.getBoundingClientRect();
+    let x = r.left, y = r.top, w = r.width, h = r.height;          // masaüstü: oyun alanının üstü
+    if (ctrlStrip) { y = r.bottom; h = ctrlH; }                      // dikey: oyunun hemen altı
+    else if (padMode) { x = padL; y = padT; w = vw; h = vh; }        // yatay: tüm güvenli alan
+    const st = ctrlLayer.style;
+    st.left = x + 'px'; st.top = y + 'px'; st.width = w + 'px'; st.height = h + 'px';
+  }
   window.addEventListener('resize', resize);
-  window.addEventListener('orientationchange', () => setTimeout(resize, 120));
+  window.addEventListener('orientationchange', () => { setTimeout(resize, 120); setTimeout(resize, 450); });
   if (window.visualViewport) window.visualViewport.addEventListener('resize', resize);
   resize();
 
@@ -1135,8 +1173,9 @@
       ripples[i].t += dt;
       if (ripples[i].t > 0.45) ripples.splice(i, 1);
     }
-    if (ui.nitro.classList.contains('learn') !== (isTouch && state === 'play' && runT < TOUCH_LEARN_T)) {
+    if (ui.nitro.classList.contains('learn') !== (padMode && state === 'play' && runT < TOUCH_LEARN_T)) {
       ui.nitro.classList.toggle('learn');
+      document.body.classList.toggle('learn', ui.nitro.classList.contains('learn'));
     }
 
     score = Math.floor(scoreDist / PTS_DIST) + bonus;
@@ -1451,7 +1490,7 @@
     if (state !== 'play' && state !== 'intro') return;
     const learn = clamp(1 - (runT - TOUCH_LEARN_T) / 2, 0, 1);
     const mid = H / 2;
-    if (touch.up || touch.down) {
+    if (!padMode && (touch.up || touch.down)) {   // tuş takımında geri bildirim tuşların kendisinde
       const up = touch.up;
       const c = up ? COL.cyan : COL.violet;
       const y0 = up ? CT : mid, y1 = up ? mid : CB;
@@ -1831,7 +1870,14 @@
     const mid = H / 2;
     ctx.textAlign = 'center';
     ctx.font = '800 15px "Segoe UI", system-ui, sans-serif';
-    if (isTouch) {
+    if (padMode) {
+      ctx.fillStyle = `rgba(200,250,255,${0.85 * a})`;
+      ctx.fillText('SOL ALT  ▲  BASILI TUT — YÜKSEL', W / 2, mid - 20);
+      ctx.fillStyle = `rgba(225,200,255,${0.85 * a})`;
+      ctx.fillText('SOL ALT  ▼  BASILI TUT — İN / EĞİL', W / 2, mid + 14);
+      ctx.fillStyle = `rgba(255,210,150,${0.9 * a})`;
+      ctx.fillText('SAĞ ALT  NITRO — BASILI TUT', W / 2, mid + 48);
+    } else if (isTouch) {
       ctx.fillStyle = `rgba(${COL.cyan},${0.05 * a})`;
       ctx.fillRect(0, CT, W, mid - CT);
       ctx.fillStyle = `rgba(${COL.violet},${0.05 * a})`;
@@ -1974,16 +2020,25 @@
   // Odak kaybı / sekme değişimi: tüm tuşları, dokunuşları ve nitro'yu bırak; sesi askıya al
   function releaseInputs() {
     keys.up = keys.down = keys.nitro = false;
-    touch.nitro = false;
     heldCodes.clear();
-    nitroPointers.clear();
-    touches.clear(); lastPointer = null; updateTouch();
+    padTouches.clear();
+    touches.clear(); lastPointer = null;
+    syncInput();
   }
   window.addEventListener('blur', () => {
     releaseInputs();
     if (state === 'play' || state === 'intro') setPaused(true);
     else { Sfx.nitro(false); }
   });
+  // Ekran kilidi / uygulama arka plana (WebView, Capacitor/Cordova 'pause'), sayfa dondurma
+  const hardRelease = () => {
+    releaseInputs();
+    if (state === 'play' || state === 'intro') setPaused(true);
+    Sfx.nitro(false);
+  };
+  window.addEventListener('pagehide', hardRelease);
+  document.addEventListener('pause', hardRelease);
+  document.addEventListener('freeze', hardRelease);
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
       releaseInputs();
@@ -1999,21 +2054,25 @@
   // Dokunmatik / fare: ekranın üst yarısı yukarı, alt yarısı aşağı
   const touches = new Map();
   let lastPointer = null;
+  // (Tuş takımı açıkken bu bölge girişi yalnızca fare için çalışır; dokunuşlar tuşlara aittir.)
+  let zoneDir = 0;            // bölge girişinin yönü: -1 yukarı, 1 aşağı, 0 yok
   function updateTouch() {
-    touch.up = touch.down = false;
-    if (!touches.size) return;
-    let y = touches.get(lastPointer);
-    if (y === undefined) y = [...touches.values()].pop();
-    const r = stage.getBoundingClientRect();
-    const ly = (y - r.top) / r.height * H;
-    if (ly < H / 2) { touch.up = true; } else { touch.down = true; }
-    lastDir = touch.up ? -1 : 1;
+    zoneDir = 0;
+    if (touches.size) {
+      let y = touches.get(lastPointer);
+      if (y === undefined) y = [...touches.values()].pop();
+      const r = stage.getBoundingClientRect();
+      const ly = (y - r.top) / r.height * H;
+      zoneDir = ly < H / 2 ? -1 : 1;
+    }
+    syncInput();
   }
   stage.addEventListener('pointerdown', e => {
     if (e.target.closest('button')) return;
     if (paused) return;
     Sfx.unlock();
     if (state !== 'play' && state !== 'intro') return;
+    if (padMode && e.pointerType === 'touch') return;
     e.preventDefault();
     touches.set(e.pointerId, e.clientY);
     lastPointer = e.pointerId;
@@ -2046,24 +2105,138 @@
     e.preventDefault();
   }, { passive: false });
 
-  // NITRO butonu: basılı tut (çoklu dokunuşla yukarı/aşağı ile birlikte çalışır)
-  const nitroPointers = new Set();
-  const nitroRelease = e => {
-    nitroPointers.delete(e.pointerId);
-    touch.nitro = nitroPointers.size > 0;
-  };
-  ui.nitro.addEventListener('pointerdown', e => {
-    e.preventDefault();
-    e.stopPropagation();
+  // =========================================================
+  //  DOKUNMATİK TUŞ TAKIMI (1. yerleşim): sol alt ▲/▼, sağ alt NITRO
+  //  - Her parmak kendi kimliğiyle izlenir (multi-touch): sol el ▲/▼, sağ el NITRO aynı anda.
+  //  - Parmak ▲'dan ▼'ye kayarsa yön değişir; tuştan dışarı kayarsa o parmak hiçbir şeye basmaz.
+  //  - touchend/touchcancel + belge düzeyinde e.touches mutabakatı: takılı kalan tuş olmaz.
+  // =========================================================
+  const PAD_SLOP = 14;        // >>> AYAR: parmağın tuş dışına taşma toleransı (px)
+  const NITRO_SLOP = 1.35;    // >>> AYAR: NITRO tuşunda kayma toleransı (yarıçap çarpanı)
+  const padTouches = new Map();   // id -> { group: 'dpad' | 'nitro', zone: 'up' | 'down' | 'nitro' | null }
+  let ctrlOn = false;             // tuşlar görünür ve etkin mi (intro/play, duraklatılmamış)
+
+  // Klavye + bölge + tuş takımı girdilerini tek yerde birleştir
+  function syncInput() {
+    let dir = 0, nit = false;
+    for (const t of padTouches.values()) {    // en son basılan yön kazanır
+      if (t.zone === 'up') dir = -1;
+      else if (t.zone === 'down') dir = 1;
+      else if (t.zone === 'nitro') nit = true;
+    }
+    if (!dir) dir = zoneDir;
+    touch.up = dir === -1;
+    touch.down = dir === 1;
+    touch.nitro = nit;
+    btnUp.classList.toggle('on', touch.up);
+    btnDown.classList.toggle('on', touch.down);
+    ui.nitro.classList.toggle('held', nit);   // basma geri bildirimi ('on' = nitro gerçekten yanıyor, oyun mantığı yönetir)
+  }
+  function inRect(el, x, y, slop) {
+    const r = el.getBoundingClientRect();
+    return x >= r.left - slop && x <= r.right + slop && y >= r.top - slop && y <= r.bottom + slop;
+  }
+  function zoneAt(group, x, y) {
+    if (group === 'nitro') {
+      const r = ui.nitro.getBoundingClientRect();
+      const rad = r.width / 2 * NITRO_SLOP;
+      return Math.hypot(x - (r.left + r.width / 2), y - (r.top + r.height / 2)) <= rad ? 'nitro' : null;
+    }
+    const half = cssPx(document.documentElement, '--pad-gap') / 2;
+    if (inRect(btnUp, x, y, Math.min(PAD_SLOP, half)) ) return 'up';
+    if (inRect(btnDown, x, y, Math.min(PAD_SLOP, half))) return 'down';
+    if (inRect(btnUp, x, y, PAD_SLOP)) return 'up';
+    if (inRect(btnDown, x, y, PAD_SLOP)) return 'down';
+    return null;
+  }
+  function padPress(id, group, x, y) {
+    if (!ctrlOn) return;
     Sfx.unlock();
-    nitroPointers.add(e.pointerId);
-    touch.nitro = true;
-    try { ui.nitro.setPointerCapture(e.pointerId); } catch (err) { /* yok say */ }
-  });
-  ui.nitro.addEventListener('pointerup', nitroRelease);
-  ui.nitro.addEventListener('pointercancel', nitroRelease);
-  ui.nitro.addEventListener('lostpointercapture', nitroRelease);
-  ui.nitro.addEventListener('contextmenu', e => e.preventDefault());
+    padTouches.delete(id);    // yeniden ekle -> sıralamada en sona (en son basılan)
+    const zone = zoneAt(group, x, y) || (group === 'nitro' ? 'nitro' : null);
+    padTouches.set(id, { group, zone });
+    if (zone === 'up') lastDir = -1;
+    else if (zone === 'down') lastDir = 1;
+    syncInput();
+  }
+  function padMove(id, x, y) {
+    const t = padTouches.get(id);
+    if (!t) return;
+    const z = zoneAt(t.group, x, y);
+    if (z === t.zone) return;
+    t.zone = z;
+    if (z === 'up' || z === 'down') {
+      padTouches.delete(id); padTouches.set(id, t);  // yön değişti -> en son basılan bu
+      lastDir = z === 'up' ? -1 : 1;
+    }
+    syncInput();
+  }
+  function padRelease(id) {
+    if (padTouches.delete(id)) syncInput();
+  }
+  function releasePad() {
+    if (!padTouches.size) return;
+    padTouches.clear();
+    syncInput();
+  }
+
+  // --- Dokunma olayları (touchstart / touchmove / touchend / touchcancel) ---
+  function bindTouch(el, group) {
+    el.addEventListener('touchstart', e => {
+      e.preventDefault();
+      for (const t of e.changedTouches) padPress('t' + t.identifier, group, t.clientX, t.clientY);
+    }, { passive: false });
+    el.addEventListener('touchmove', e => {
+      e.preventDefault();
+      for (const t of e.changedTouches) padMove('t' + t.identifier, t.clientX, t.clientY);
+    }, { passive: false });
+    const end = e => {
+      if (e.cancelable) e.preventDefault();
+      for (const t of e.changedTouches) padRelease('t' + t.identifier);
+    };
+    el.addEventListener('touchend', end, { passive: false });
+    el.addEventListener('touchcancel', end, { passive: false });
+    el.addEventListener('contextmenu', e => e.preventDefault());
+    // --- Fare / kalem (masaüstünde ?pad=1 ile denemek için); dokunuşlar yukarıda ---
+    el.addEventListener('pointerdown', e => {
+      if (e.pointerType === 'touch') return;
+      e.preventDefault();
+      padPress('p' + e.pointerId, group, e.clientX, e.clientY);
+      try { el.setPointerCapture(e.pointerId); } catch (err) { /* yok say */ }
+    });
+    el.addEventListener('pointermove', e => { if (e.pointerType !== 'touch') padMove('p' + e.pointerId, e.clientX, e.clientY); });
+    const pend = e => { if (e.pointerType !== 'touch') padRelease('p' + e.pointerId); };
+    el.addEventListener('pointerup', pend);
+    el.addEventListener('pointercancel', pend);
+    el.addEventListener('lostpointercapture', pend);
+  }
+  bindTouch($('dpad'), 'dpad');
+  bindTouch(ui.nitro, 'nitro');
+  // Güvenlik ağı: kaybolan touchend olursa, belgedeki gerçek aktif dokunuş listesiyle eşitle
+  const reconcile = e => {
+    if (!padTouches.size) return;
+    const live = new Set();
+    for (const t of e.touches) live.add('t' + t.identifier);
+    let changed = false;
+    for (const id of [...padTouches.keys()]) {
+      if (id[0] === 't' && !live.has(id) && !(e.type === 'touchstart' && [...e.changedTouches].some(t => 't' + t.identifier === id))) {
+        padTouches.delete(id); changed = true;
+      }
+    }
+    if (changed) syncInput();
+  };
+  document.addEventListener('touchstart', reconcile, { capture: true, passive: true });
+  document.addEventListener('touchend', reconcile, { capture: true, passive: true });
+  document.addEventListener('touchcancel', reconcile, { capture: true, passive: true });
+
+  // Tuşları yalnızca oyun aktifken göster; gizlenirken basılı her şeyi bırak
+  function updateCtrlVisibility() {
+    const want = (state === 'play' || state === 'intro') && !paused;
+    if (want === ctrlOn) return;
+    ctrlOn = want;
+    document.body.classList.toggle('ctrl-on', want);
+    if (!want) releasePad();
+  }
 
   // Tek satırlık ekstralar (giriş ekranı)
   function applyExtras() {
@@ -2233,15 +2406,21 @@
   firstPattern = false;
 
   let last = performance.now();
+  let frameErr = 0;
   function frame(now) {
+    requestAnimationFrame(frame);   // önce planla: tek karelik hata döngüyü durdurmasın
     let dt = (now - last) / 1000;
     last = now;
-    if (dt > 0.05) dt = 0.05;
-    if (dt < 0) dt = 0;
-    if (!paused) update(dt);
-    render();
-    if (menuPanel === 'shop') drawPreviews();
-    requestAnimationFrame(frame);
+    if (!(dt > 0)) dt = 0;          // NaN / negatif koruması
+    if (dt > 0.05) dt = 0.05;       // üst sınır: sekme dönüşü / takılmada sıçrama yok
+    try {
+      updateCtrlVisibility();
+      if (!paused) update(dt);
+      render();
+      if (menuPanel === 'shop') drawPreviews();
+    } catch (err) {
+      if (frameErr++ < 3) console.warn('[LASER CORRIDOR] kare atlandı:', err);
+    }
   }
   requestAnimationFrame(frame);
 })();

@@ -31,12 +31,6 @@
       </div>
     </div>
 
-    <!-- NITRO butonu (basılı tut) — HUD görünürken açılır -->
-    <button id="nitroBtn" aria-label="Nitro (basılı tut)">
-      <span class="ring"></span>
-      <span class="lbl">NITRO</span>
-    </button>
-
     <!-- Ses butonu -->
     <button id="soundBtn" class="icon-btn" aria-label="Ses aç / kapat">
       <svg class="ico-on" viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path class="wave" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12"/></svg>
@@ -65,7 +59,7 @@
       </div>
       <div class="controls-hint">
         <div class="kb">W / ↑ / SPACE ▲ · S / ↓ ▼ DUCK · SHIFT / D / → NITRO</div>
-        <div class="tc">ÜSTE BAS ▲ &nbsp;·&nbsp; ALTA BAS ▼ &nbsp;·&nbsp; NITRO BUTONU ▶</div>
+        <div class="tc">SOL ALT ▲ / ▼ &nbsp;·&nbsp; SAĞ ALT NITRO</div>
       </div>
     </div>
 
@@ -117,6 +111,20 @@
         <button id="resumeBtn" class="btn-main"><span>RESUME</span></button>
       </div>
     </div>
+  </div>
+
+  <!-- Dokunmatik kontrol katmanı (1. yerleşim): sol alt ▲/▼, sağ alt NITRO.
+       Konumunu game.js -> layoutControls() belirler; ölçüler style.css :root değişkenlerinde. -->
+  <div id="controls">
+    <div id="dpad" role="group" aria-label="Yukarı / Aşağı">
+      <button id="btnUp" class="pad-btn" data-dir="up" aria-label="Yukarı (basılı tut)" tabindex="-1"><span>▲</span></button>
+      <button id="btnDown" class="pad-btn" data-dir="down" aria-label="Aşağı / eğil (basılı tut)" tabindex="-1"><span>▼</span></button>
+    </div>
+    <!-- NITRO / TURBO butonu (basılı tut) — enerji halkası --e ile dolar -->
+    <button id="nitroBtn" aria-label="Nitro (basılı tut)" tabindex="-1">
+      <span class="ring"></span>
+      <span class="lbl">NITRO</span>
+    </button>
   </div>
 
   <script src="js/audio.js"></script>
