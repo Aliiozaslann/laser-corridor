@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#04050c" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <title>LASER CORRIDOR</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="stage">
+    <canvas id="game"></canvas>
+
+    <!-- HUD -->
+    <div id="hud">
+      <div class="hud-gold"><i class="coin-ico"></i><b id="hudGold">0</b></div>
+      <div id="score">0</div>
+      <!-- Aşama çubuğu: 0 – 500 – 1000 – 1500 ... (game.js doldurur) -->
+      <div id="stageBar">
+        <div class="track"><div id="stageFill" class="fill"></div></div>
+        <div id="stageTicks" class="ticks"></div>
+      </div>
+      <div class="hud-sub"><span id="hudBest">BEST 0</span><span class="sep">·</span><span id="stageNext">500'E 500</span></div>
+      <!-- Kalkan barı: kalkan öğesi toplanınca belirir, süre azaldıkça boşalır (game.js) -->
+      <div id="shieldBar">
+        <span class="lbl">KALKAN</span>
+        <div class="track"><div id="shieldFill" class="fill"></div></div>
+        <b id="shieldTime">5.0s</b>
+      </div>
+    </div>
+
+    <!-- NITRO butonu (basılı tut) — HUD görünürken açılır -->
+    <button id="nitroBtn" aria-label="Nitro (basılı tut)">
+      <span class="ring"></span>
+      <span class="lbl">NITRO</span>
+    </button>
+
+    <!-- Ses butonu -->
+    <button id="soundBtn" class="icon-btn" aria-label="Ses aç / kapat">
+      <svg class="ico-on" viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path class="wave" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12"/></svg>
+      <svg class="ico-off" viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path class="wave" d="M16.5 9.5l5 5M21.5 9.5l-5 5"/></svg>
+    </button>
+
+    <!-- Giriş ekranı -->
+    <div id="title" class="screen show">
+      <div class="title-top">
+        <div class="kicker"><span class="dot"></span>NEON TRANSIT // SECTOR 07</div>
+        <h1 class="logo">
+          <span class="l1" data-text="LASER">LASER</span>
+          <span class="l2" data-text="CORRIDOR">CORRIDOR</span>
+        </h1>
+        <div class="logo-beam"></div>
+        <div class="title-meta">
+          <div class="best-box"><span>BEST</span><b id="titleBest">0</b></div>
+          <div class="gold-box"><i class="coin-ico"></i><b id="titleGold">0</b></div>
+        </div>
+      </div>
+      <!-- Sade ana menü: yalnızca 3 buton, alt alta -->
+      <div class="menu-btns">
+        <button id="playBtn" class="btn-main"><span>BAŞLA</span></button>
+        <button id="optionsBtn" class="btn-menu">SEÇENEKLER</button>
+        <button id="shopBtn" class="btn-menu gold">MARKET</button>
+      </div>
+      <div class="controls-hint">
+        <div class="kb">W / ↑ / SPACE ▲ · S / ↓ ▼ DUCK · SHIFT / D / → NITRO</div>
+        <div class="tc">ÜSTE BAS ▲ &nbsp;·&nbsp; ALTA BAS ▼ &nbsp;·&nbsp; NITRO BUTONU ▶</div>
+      </div>
+    </div>
+
+    <!-- Seçenekler: tek satırlık ekstralar (game.js doldurur, localStorage'da saklanır) -->
+    <div id="options" class="screen">
+      <div class="panel side-panel">
+        <div class="over-title side-title">SEÇENEKLER</div>
+        <div id="extras" class="extras"></div>
+        <button id="optionsClose" class="btn-ghost">◂ GERİ</button>
+      </div>
+    </div>
+
+    <!-- Game Over -->
+    <div id="over" class="screen">
+      <div class="panel">
+        <div class="over-title" data-text="SIGNAL LOST">SIGNAL LOST</div>
+        <div class="stat big"><span>SCORE</span><b id="overScore">0</b></div>
+        <div id="newBest">★ NEW BEST ★</div>
+        <div class="stat"><span>BEST</span><b id="overBest">0</b></div>
+        <div id="overStage"></div>
+        <div id="overGold" class="over-gold"></div>
+        <button id="retryBtn" class="btn-main wait"><span>RETRY</span></button>
+        <button id="zeroBtn" class="btn-ghost wait">0'DAN BAŞLA</button>
+        <button id="menuBtn" class="btn-ghost">MENU</button>
+        <div class="hint kb">SPACE / ENTER &nbsp;·&nbsp; R: 0'DAN</div>
+      </div>
+    </div>
+
+    <!-- Market -->
+    <div id="shop" class="screen">
+      <div class="panel shop-panel">
+        <div class="shop-head">
+          <div class="over-title shop-title">MARKET</div>
+          <div class="gold-chip"><i class="coin-ico"></i><b id="shopGold">0</b></div>
+        </div>
+        <div class="shop-scroll">
+          <div class="shop-sec">KOSTÜMLER</div>
+          <div id="skinList" class="skin-list"></div>
+        </div>
+        <div id="shopMsg" class="shop-msg"></div>
+        <button id="shopClose" class="btn-ghost">◂ GERİ</button>
+      </div>
+    </div>
+
+    <!-- Duraklat -->
+    <div id="pause" class="screen">
+      <div class="panel">
+        <div class="over-title">PAUSED</div>
+        <button id="resumeBtn" class="btn-main"><span>RESUME</span></button>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/audio.js"></script>
+  <script src="js/game.js"></script>
+</body>
+</html>
